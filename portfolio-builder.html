@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AA CLIQ — Portfolio Code Builder</title>
+<style>
+  :root {
+    --bg: #FAFAFA; --white: #fff; --text: #111; --sub: #666;
+    --gold: #C9A227; --gold-light: #E4C863; --dark: #0d0d0d;
+    --radius: 14px;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; font-family: Inter, Arial, sans-serif; background: var(--bg); color: var(--text);
+    padding: 40px 24px 100px;
+  }
+  h1 { font-family: Manrope, sans-serif; font-size: 1.6rem; margin-bottom: 4px; }
+  .sub { color: var(--sub); margin-bottom: 28px; font-size: 0.95rem; max-width: 640px; }
+  .steps { background: var(--white); border-radius: var(--radius); padding: 18px 22px; margin-bottom: 28px; box-shadow: 0 6px 20px -10px rgba(0,0,0,0.12); font-size: 0.9rem; color: var(--sub); max-width: 720px; }
+  .steps b { color: var(--text); }
+  .dropzone {
+    border: 2px dashed #d8cba0; border-radius: var(--radius); background: var(--white);
+    padding: 40px; text-align: center; cursor: pointer; color: var(--sub);
+    transition: border-color .2s, background .2s;
+    max-width: 720px;
+  }
+  .dropzone.drag { border-color: var(--gold); background: #fff8e6; }
+  .dropzone input { display: none; }
+  #grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 16px; margin-top: 28px; max-width: 1100px; }
+  .card { background: var(--white); border-radius: var(--radius); overflow: hidden; box-shadow: 0 6px 18px -10px rgba(0,0,0,0.15); }
+  .card img { width: 100%; height: 150px; object-fit: cover; display: block; background: #eee; }
+  .card-body { padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }
+  .filename { font-size: 0.72rem; color: var(--sub); word-break: break-all; }
+  select, input[type=text] {
+    width: 100%; padding: 8px 10px; border-radius: 8px; border: 1px solid #ddd; font-size: 0.85rem; font-family: inherit;
+  }
+  label { font-size: 0.7rem; font-weight: 600; color: var(--sub); text-transform: uppercase; letter-spacing: .04em; }
+  .row { display: flex; gap: 8px; align-items: center; }
+  .toggle { display: flex; align-items: center; gap: 6px; font-size: 0.8rem; }
+  .remove { background: none; border: none; color: #c0392b; font-size: 0.75rem; cursor: pointer; padding: 0; align-self: flex-start; }
+  .actions { max-width: 1100px; margin-top: 30px; display: flex; gap: 12px; flex-wrap: wrap; }
+  button.primary {
+    background: linear-gradient(135deg, var(--gold-light), var(--gold)); color: #1a1204; border: none;
+    padding: 13px 26px; border-radius: 999px; font-weight: 700; cursor: pointer; font-size: 0.9rem;
+  }
+  button.secondary {
+    background: var(--dark); color: #fff; border: none; padding: 13px 26px; border-radius: 999px;
+    font-weight: 700; cursor: pointer; font-size: 0.9rem;
+  }
+  #output {
+    margin-top: 20px; max-width: 1100px; width: 100%; min-height: 220px; background: var(--dark); color: #d9d9d9;
+    font-family: 'Courier New', monospace; font-size: 0.82rem; border-radius: var(--radius); padding: 20px; white-space: pre; overflow-x: auto;
+  }
+  .count { font-size: 0.85rem; color: var(--sub); margin-top: 6px; }
+  .copied { color: var(--gold); font-weight: 700; }
+</style>
+</head>
+<body>
+
+<h1>AA CLIQ — Portfolio Code Builder</h1>
+<p class="sub">Upload your photos, tag each one with a category, and this generates the exact code to paste into <code>script.js</code>. No manual typing needed.</p>
+
+<div class="steps">
+  <b>How to use:</b><br>
+  1. Drop your images below (thumbnails only — nothing is uploaded anywhere, it all stays in your browser).<br>
+  2. Pick a category for each photo. Portrait orientation is auto-detected as "Tall" — flip it if needed.<br>
+  3. Click <b>Generate Code</b>, then <b>Copy</b>.<br>
+  4. Open <code>script.js</code>, find the <code>portfolioData</code> array near the top, and replace it entirely with the copied code.<br>
+  5. Copy the actual image files into your <code>assets/images/</code> folder — filenames must match exactly.
+</div>
+
+<div class="dropzone" id="dropzone">
+  <p>Drag &amp; drop images here, or click to choose files</p>
+  <input type="file" id="fileInput" multiple accept="image/*">
+</div>
+
+<div class="count" id="count"></div>
+<div id="grid"></div>
+
+<div class="actions" id="actionsBar" style="display:none;">
+  <button class="primary" id="genBtn">Generate Code</button>
+  <button class="secondary" id="copyBtn" style="display:none;">Copy Code</button>
+  <span class="copied" id="copiedMsg" style="display:none;">Copied!</span>
+</div>
+
+<pre id="output" style="display:none;"></pre>
+
+<script>
+const categories = ['wedding','portrait','birthday','events','couple','graduation','commercial'];
+const catLabels = { wedding:'Wedding', portrait:'Portrait', birthday:'Birthday', events:'Events', couple:'Couple', graduation:'Graduation', commercial:'Commercial' };
+
+let items = [];
+let idCounter = 0;
+
+const dropzone = document.getElementById('dropzone');
+const fileInput = document.getElementById('fileInput');
+const grid = document.getElementById('grid');
+const countEl = document.getElementById('count');
+const actionsBar = document.getElementById('actionsBar');
+const output = document.getElementById('output');
+const genBtn = document.getElementById('genBtn');
+const copyBtn = document.getElementById('copyBtn');
+const copiedMsg = document.getElementById('copiedMsg');
+
+dropzone.addEventListener('click', () => fileInput.click());
+dropzone.addEventListener('dragover', e => { e.preventDefault(); dropzone.classList.add('drag'); });
+dropzone.addEventListener('dragleave', () => dropzone.classList.remove('drag'));
+dropzone.addEventListener('drop', e => {
+  e.preventDefault();
+  dropzone.classList.remove('drag');
+  handleFiles(e.dataTransfer.files);
+});
+fileInput.addEventListener('change', e => handleFiles(e.target.files));
+
+function cleanAlt(filename) {
+  return filename.replace(/\.[^/.]+$/, '').replace(/[_-]+/g, ' ').trim();
+}
+
+function handleFiles(fileList) {
+  Array.from(fileList).forEach(file => {
+    if (!file.type.startsWith('image/')) return;
+    const id = idCounter++;
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      const tall = img.naturalHeight > img.naturalWidth;
+      items.push({ id, filename: file.name, url, tall, cat: 'wedding', alt: cleanAlt(file.name) });
+      render();
+    };
+    img.src = url;
+  });
+}
+
+function render() {
+  grid.innerHTML = '';
+  items.forEach(item => {
+    const card = document.createElement('div');
+    card.className = 'card';
+    card.innerHTML = `
+      <img src="${item.url}" alt="">
+      <div class="card-body">
+        <div class="filename">${item.filename}</div>
+        <div>
+          <label>Category</label>
+          <select data-id="${item.id}" class="cat-select">
+            ${categories.map(c => `<option value="${c}" ${c===item.cat?'selected':''}>${catLabels[c]}</option>`).join('')}
+          </select>
+        </div>
+        <div>
+          <label>Alt text</label>
+          <input type="text" data-id="${item.id}" class="alt-input" value="${item.alt}">
+        </div>
+        <div class="toggle">
+          <input type="checkbox" data-id="${item.id}" class="tall-toggle" ${item.tall ? 'checked' : ''}>
+          <span>Tall (portrait) layout</span>
+        </div>
+        <button class="remove" data-id="${item.id}">Remove</button>
+      </div>
+    `;
+    grid.appendChild(card);
+  });
+
+  document.querySelectorAll('.cat-select').forEach(el => el.addEventListener('change', e => {
+    const item = items.find(i => i.id == e.target.dataset.id);
+    item.cat = e.target.value;
+  }));
+  document.querySelectorAll('.alt-input').forEach(el => el.addEventListener('input', e => {
+    const item = items.find(i => i.id == e.target.dataset.id);
+    item.alt = e.target.value;
+  }));
+  document.querySelectorAll('.tall-toggle').forEach(el => el.addEventListener('change', e => {
+    const item = items.find(i => i.id == e.target.dataset.id);
+    item.tall = e.target.checked;
+  }));
+  document.querySelectorAll('.remove').forEach(el => el.addEventListener('click', e => {
+    items = items.filter(i => i.id != e.target.dataset.id);
+    render();
+  }));
+
+  countEl.textContent = items.length ? `${items.length} image(s) ready` : '';
+  actionsBar.style.display = items.length ? 'flex' : 'none';
+}
+
+genBtn.addEventListener('click', () => {
+  const lines = items.map(item => {
+    const escAlt = item.alt.replace(/'/g, "\\'");
+    return `    { cat: '${item.cat}', tall: ${item.tall}, src: 'assets/images/${item.filename}', alt: '${escAlt}' },`;
+  });
+  const code = `const portfolioData = [\n${lines.join('\n')}\n  ];`;
+  output.textContent = code;
+  output.style.display = 'block';
+  copyBtn.style.display = 'inline-block';
+  copiedMsg.style.display = 'none';
+});
+
+copyBtn.addEventListener('click', () => {
+  navigator.clipboard.writeText(output.textContent).then(() => {
+    copiedMsg.style.display = 'inline';
+    setTimeout(() => copiedMsg.style.display = 'none', 2000);
+  });
+});
+</script>
+
+</body>
+</html>
